@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lighthouse Geometry</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #f5f3ee; font-family: Georgia, serif; display: flex; justify-content: center; padding: 40px 20px; }
+.wrap { width: 100%; max-width: 720px; }
+h1 { font-size: 1rem; font-weight: 400; letter-spacing: 0.15em; text-transform: uppercase; color: #3d3d3a; margin-bottom: 24px; }
+.lbl { font-size: 11px; color: #888780; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 6px; }
+.row { display: flex; align-items: center; gap: 12px; margin: 8px 0 24px; }
+.row span { font-size: 13px; color: #888780; white-space: nowrap; }
+input[type=range] { flex: 1; accent-color: #3a8fcc; cursor: pointer; }
+.note { font-size: 13px; color: #73726c; line-height: 1.7; margin-top: 12px; }
+.note b { font-weight: 600; color: #3d3d3a; }
+svg { display: block; width: 100%; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Lighthouse Geometry</h1>
+
+  <div class="lbl">Spherical earth</div>
+  <svg id="gs" viewBox="0 0 680 220"></svg>
+  <div class="row">
+    <span>Closer</span>
+    <input type="range" min="0" max="100" value="15" id="gs_sl">
+    <span>Farther</span>
+  </div>
+
+  <div class="lbl">Flat earth</div>
+  <svg id="fs" viewBox="0 0 680 140"></svg>
+  <div class="row">
+    <span>Closer</span>
+    <input type="range" min="0" max="100" value="25" id="fs_sl">
+    <span>Farther</span>
+  </div>
+
+  <div class="note">
+    <b>Sphere:</b> beam grazes the surface at the horizon. Beyond that the surface has curved away — the lighthouse disappears from view.<br><br>
+    <b>Flat plane:</b> no tall tower needed. Beam travels level forever and the lighthouse is always visible.
+  </div>
+</div>
+
+<script>
+const GW=680,GH=220;
+const P0x=0,P0y=195,P2x=680,P2y=195,PKx=340,PKy=148;
+const CPx=2*PKx-0.5*(P0x+P2x);
+const CPy=2*PKy-0.5*(P0y+P2y);
+
+function bz(t){const m=1-t;return{x:m*m*P0x+2*m*t*CPx+t*t*P2x,y:m*m*P0y+2*m*t*CPy+t*t*P2y};}
+function bzd(t){
+  const dx=2*(1-t)*(CPx-P0x)+2*t*(P2x-CPx);
+  const dy=2*(1-t)*(CPy-P0y)+2*t*(P2y-CPy);
+  const L=Math.sqrt(dx*dx+dy*dy);
+  const tx=dx/L,ty=dy/L;
+  let nx=-ty,ny=tx;
+  if(ny>0){nx=ty;ny=-tx;}
+  return{tx,ty,nx,ny};
+}
+
+const LT=0.16,LH=34;
+const lb=bz(LT),ld=bzd(LT);
+const lt={x:lb.x+ld.nx*LH,y:lb.y+ld.ny*LH};
+
+let hT=LT+0.01,hx=PKx,hy=PKy;
+let prevCross=null;
+for(let i=1;i<=600;i++){
+  const t=LT+i*0.001;
+  if(t>1)break;
+  const p=bz(t);
+  const d=bzd(t);
+  const vx=p.x-lt.x,vy=p.y-lt.y;
+  const cross=vx*d.ty-vy*d.tx;
+  if(prevCross!==null&&prevCross*cross<=0){hT=t;hx=p.x;hy=p.y;break;}
+  prevCross=cross;
+}
+
+const bdx=hx-lt.x,bdy=hy-lt.y;
+const blen=Math.sqrt(bdx*bdx+bdy*bdy);
+const bDx=bdx/blen,bDy=bdy/blen;
+function beamY(x){return lt.y+(bDy/bDx)*(x-lt.x);}
+
+const ba=Math.atan2(bDy,bDx);
+const RAYS=[];
+for(let i=0;i<=18;i++){
+  const f=i/18;
+  const a=ba-Math.PI*0.65+f*Math.PI*1.3;
+  const up=f>=0.5,rl=up?500:40;
+  RAYS.push({x2:(lt.x+Math.cos(a)*rl).toFixed(1),y2:(lt.y+Math.sin(a)*rl).toFixed(1),up});
+}
+
+function drawGlobe(sv){
+  const boatT=LT+0.06+(sv/100)*(0.97-LT-0.06);
+  const bb=bz(boatT),bn=bzd(boatT);
+  const BH=15;
+  const btp={x:bb.x+bn.nx*BH,y:bb.y+bn.ny*BH};
+  const bs2={x:bb.x+bn.tx*14,y:bb.y+bn.ty*14};
+
+  const beyondHorizon=boatT>hT;
+  const sailAboveBeam=btp.y<beamY(btp.x);
+  const hullAboveBeam=bb.y<beamY(bb.x);
+  const finalSailVis=!beyondHorizon||sailAboveBeam;
+  const finalHullVis=!beyondHorizon||hullAboveBeam;
+
+  const finalLbl=finalSailVis?"lighthouse visible":finalHullVis?"lighthouse partly hidden":"lighthouse hidden";
+  const lc=finalSailVis?"#2a9d5c":"#cc3333";
+
+  const bex=(lt.x+bDx*720).toFixed(1),bey=(lt.y+bDy*720).toFixed(1);
+  const brot=(Math.atan2(bn.ty,bn.tx)*180/Math.PI).toFixed(1);
+  const rlines=RAYS.map(r=>`<line x1="${lt.x.toFixed(1)}" y1="${lt.y.toFixed(1)}" x2="${r.x2}" y2="${r.y2}" stroke="${r.up?'#f5e070':'#443300'}" stroke-width="1" stroke-dasharray="5 4" opacity="${r.up?0.35:0.1}" clip-path="url(#gc)"/>`).join('');
+
+  document.getElementById('gs').innerHTML=`
+    <defs><clipPath id="gc"><rect x="0" y="0" width="${GW}" height="${GH}"/></clipPath></defs>
+    <path d="M${P0x},${P0y} Q${CPx},${CPy} ${P2x},${P2y} L${GW},${GH} L0,${GH} Z" fill="#1a3a5c" opacity="0.5"/>
+    <path d="M${P0x},${P0y} Q${CPx},${CPy} ${P2x},${P2y}" fill="none" stroke="#3a8fcc" stroke-width="2.5"/>
+    ${rlines}
+    <line x1="${lt.x.toFixed(1)}" y1="${lt.y.toFixed(1)}" x2="${bex}" y2="${bey}" stroke="#f5e070" stroke-width="2" stroke-dasharray="8 4" fill="none" clip-path="url(#gc)"/>
+    <circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="4" fill="#f5e070"/>
+    <text x="${hx.toFixed(1)}" y="${(hy-9).toFixed(1)}" font-size="11" fill="#c8a800" text-anchor="middle" font-family="Georgia,serif">horizon</text>
+    <line x1="${lb.x.toFixed(1)}" y1="${lb.y.toFixed(1)}" x2="${lt.x.toFixed(1)}" y2="${lt.y.toFixed(1)}" stroke="#cc4444" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="${lt.x.toFixed(1)}" cy="${lt.y.toFixed(1)}" r="6" fill="#ffe066"/>
+    <text x="${(lt.x+10).toFixed(1)}" y="${(lt.y-8).toFixed(1)}" font-size="11" fill="#c8a060" font-family="Georgia,serif">lighthouse</text>
+    <ellipse cx="${bb.x.toFixed(1)}" cy="${bb.y.toFixed(1)}" rx="11" ry="4" fill="${finalHullVis?'#8ab4cc':'#2a4a60'}" stroke="${finalHullVis?'#aad4f0':'#1a3a50'}" stroke-width="1" transform="rotate(${brot},${bb.x.toFixed(1)},${bb.y.toFixed(1)})"/>
+    <line x1="${bb.x.toFixed(1)}" y1="${bb.y.toFixed(1)}" x2="${btp.x.toFixed(1)}" y2="${btp.y.toFixed(1)}" stroke="${finalSailVis?'#c8e8ff':'#2a4060'}" stroke-width="2"/>
+    <polygon points="${btp.x.toFixed(1)},${btp.y.toFixed(1)} ${bb.x.toFixed(1)},${bb.y.toFixed(1)} ${bs2.x.toFixed(1)},${bs2.y.toFixed(1)}" fill="${finalSailVis?'rgba(200,230,255,0.8)':'rgba(30,60,90,0.3)'}"/>
+    <text x="${bb.x.toFixed(1)}" y="${(bb.y+16).toFixed(1)}" font-size="11" fill="${lc}" text-anchor="middle" font-family="Georgia,serif">${finalLbl}</text>
+  `;
+}
+
+const FH=140,FSY=108,FLX=80,FSTUB=10,FTIPY=FSY-FSTUB;
+const FRAYS=[];
+for(let i=0;i<=14;i++){
+  const a=Math.PI*(1+i/14);
+  FRAYS.push({x2:(FLX+Math.cos(a)*620).toFixed(1),y2:Math.min(FTIPY+Math.sin(a)*620,FSY).toFixed(1)});
+}
+
+function drawFlat(sv){
+  const bx=130+(sv/100)*500;
+  const btx=bx+8,bty=FSY-15;
+  const rlines=FRAYS.map(r=>`<line x1="${FLX}" y1="${FTIPY}" x2="${r.x2}" y2="${r.y2}" stroke="#f5e070" stroke-width="1" stroke-dasharray="5 4" opacity="0.38" clip-path="url(#fc)"/>`).join('');
+  document.getElementById('fs').innerHTML=`
+    <defs>
+      <clipPath id="fc"><rect x="0" y="0" width="680" height="${FH}"/></clipPath>
+      <clipPath id="fa"><rect x="0" y="0" width="680" height="${FSY}"/></clipPath>
+    </defs>
+    <rect x="0" y="${FSY}" width="680" height="${FH-FSY}" fill="#1a3a5c" opacity="0.5"/>
+    <line x1="0" y1="${FSY}" x2="680" y2="${FSY}" stroke="#3a8fcc" stroke-width="2.5"/>
+    <g clip-path="url(#fa)">${rlines}</g>
+    <line x1="${FLX}" y1="${FTIPY}" x2="${btx}" y2="${bty}" stroke="#f5e070" stroke-width="2" stroke-dasharray="8 4"/>
+    <rect x="${FLX-5}" y="${FTIPY}" width="10" height="${FSTUB}" fill="#cc4444" rx="2"/>
+    <circle cx="${FLX}" cy="${FTIPY-3}" r="7" fill="#ffe066"/>
+    <text x="${FLX+14}" y="${FTIPY+4}" font-size="11" fill="#c8a060" font-family="Georgia,serif">lighthouse</text>
+    <ellipse cx="${bx+5}" cy="${FSY}" rx="13" ry="4" fill="#8ab4cc" stroke="#aad4f0" stroke-width="1"/>
+    <line x1="${bx+7}" y1="${FSY}" x2="${btx}" y2="${bty}" stroke="#c8e8ff" stroke-width="2"/>
+    <polygon points="${btx},${bty} ${bx+7},${FSY} ${bx+22},${FSY-7}" fill="rgba(200,230,255,0.8)"/>
+    <text x="${bx+7}" y="${FSY+18}" font-size="11" fill="#2a9d5c" text-anchor="middle" font-family="Georgia,serif">lighthouse visible</text>
+  `;
+}
+
+drawGlobe(15);
+drawFlat(25);
+document.getElementById('gs_sl').addEventListener('input',e=>drawGlobe(+e.target.value));
+document.getElementById('fs_sl').addEventListener('input',e=>drawFlat(+e.target.value));
+</script>
+</body>
+</html>
